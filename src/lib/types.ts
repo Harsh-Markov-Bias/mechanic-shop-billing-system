@@ -128,6 +128,8 @@ export interface Api {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<void>;
   listParts(): Promise<Part[]>;
+  /** "Make Model" values saved on vehicles from past bills */
+  listVehicleModels(): Promise<string[]>;
   findCustomer(mobile: string): Promise<CustomerHit | null>;
   findVehicle(regNo: string): Promise<VehicleHit | null>;
 

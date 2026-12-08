@@ -80,6 +80,10 @@ export function cloudApi(url: string, key: string): Api {
       const rows = check(await sb.from('parts').select('*').order('updated_at', { ascending: false }).limit(2000)) as Row[];
       return rows.map((r) => ({ ...r, gst_rate: Number(r.gst_rate), last_price: r.last_price == null ? null : Number(r.last_price) })) as never;
     },
+    async listVehicleModels() {
+      const rows = check(await sb.from('vehicles').select('make_model').not('make_model', 'is', null).limit(5000)) as Row[];
+      return [...new Set(rows.map((r) => r.make_model as string))];
+    },
     async findCustomer(mobile) {
       const m = normMobile(mobile);
       if (m.length !== 10) return null;

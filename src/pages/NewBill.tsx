@@ -4,6 +4,7 @@ import { useApp } from '../App';
 import { api } from '../lib/api';
 import { calcBill, calcLine, money, prettyReg, rupee, todayIST, type LineInput } from '../lib/calc';
 import { normMobile, type Part, type PayMode } from '../lib/types';
+import { buildCatalog, canonical, canonicalMake, joinMakeModel, splitMakeModel } from '../lib/vehicles';
 
 export const DRAFT_KEY = 'shop-billing-draft';
 const GST_RATES = [0, 5, 12, 18, 28, 40];
@@ -12,7 +13,7 @@ type Line = LineInput & { key: string };
 type PayStatus = 'paid' | 'partial' | 'pending';
 
 interface Draft {
-  date: string; mobile: string; name: string; vehicle: string; makeModel: string; odometer: string;
+  date: string; mobile: string; name: string; vehicle: string; make: string; model: string; odometer: string;
   lines: Line[]; payStatus: PayStatus; mode: PayMode; partAmount: string;
 }
 
@@ -21,7 +22,7 @@ const newLine = (): Line => ({
 });
 
 const emptyDraft = (): Draft => ({
-  date: todayIST(), mobile: '', name: '', vehicle: '', makeModel: '', odometer: '',
+  date: todayIST(), mobile: '', name: '', vehicle: '', make: '', model: '', odometer: '',
   lines: [newLine()], payStatus: 'paid', mode: 'Cash', partAmount: '',
 });
 
@@ -29,6 +30,9 @@ function loadDraft(): Draft {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
     if (d && Array.isArray(d.lines) && d.lines.length) {
+      // older drafts (and "Copy to new bill") store make and model together
+      if (typeof d.makeModel === 'string' && !d.make && !d.model) Object.assign(d, splitMakeModel(d.makeModel));
+      delete d.makeModel;
       return { ...emptyDraft(), ...d, date: d.date || todayIST(), lines: d.lines.map((l: Line) => ({ ...l, priceInclGst: false, discount: 0 })) };
     }
   } catch { /* ignore */ }
@@ -48,7 +52,34 @@ export default function NewBill() {
   const [err, setErr] = useState('');
   const issuing = useRef(false);
 
+  const [learned, setLearned] = useState<string[]>([]);
   useEffect(() => { api.listParts().then(setParts).catch(() => {}); }, []);
+  useEffect(() => { api.listVehicleModels().then(setLearned).catch(() => {}); }, []);
+  const catalog = useMemo(() => buildCatalog(learned), [learned]);
+  const allModels = useMemo(
+    () => [...catalog.modelsByMake].flatMap(([make, models]) => models.map((m) => ({ make, model: m }))),
+    [catalog],
+  );
+  const makeModels = catalog.modelsByMake.get(canonicalMake(d.make));
+
+  /** Model typed/picked: fill the make from it when the model is known. */
+  function onModel(value: string) {
+    const make = catalog.makeOfModel.get(value.trim().toLowerCase());
+    if (make) {
+      setD((x) => ({ ...x, make, model: canonical(value, catalog.modelsByMake.get(make) ?? []) }));
+    } else setD((x) => ({ ...x, model: value }));
+  }
+  /** Make typed/picked: clear a model that belongs to a different make. */
+  function onMake(value: string) {
+    setD((x) => {
+      const make = catalog.modelsByMake.has(canonicalMake(value)) ? canonicalMake(value) : value;
+      const owner = catalog.makeOfModel.get(x.model.trim().toLowerCase());
+      const clash = owner && catalog.modelsByMake.has(make) && owner !== make;
+      return { ...x, make, model: clash ? '' : x.model };
+    });
+  }
+  const fillMakeModel = (mm: string | null | undefined) =>
+    setD((x) => (x.make || x.model ? x : { ...x, ...splitMakeModel(mm) }));
   useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); }, [d]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -78,7 +109,8 @@ export default function NewBill() {
       setD((x) => ({ ...x, name: x.name || c.name }));
       setVehicleChoices(c.vehicles);
       if (c.vehicles.length === 1 && !d.vehicle) {
-        setD((x) => ({ ...x, vehicle: prettyReg(c.vehicles[0].reg_no), makeModel: x.makeModel || c.vehicles[0].make_model || '' }));
+        setD((x) => ({ ...x, vehicle: prettyReg(c.vehicles[0].reg_no) }));
+        fillMakeModel(c.vehicles[0].make_model);
         lookupVehicle(c.vehicles[0].reg_no);
       }
     } catch { /* offline: ignore */ }
@@ -90,9 +122,9 @@ export default function NewBill() {
       const v = await api.findVehicle(reg);
       setLastOdo(v?.last_odometer ?? null);
       if (!v) return;
+      fillMakeModel(v.make_model);
       setD((x) => ({
         ...x,
-        makeModel: x.makeModel || v.make_model || '',
         name: x.name || v.customer?.name || '',
         mobile: x.mobile || v.customer?.mobile || '',
       }));
@@ -130,7 +162,7 @@ export default function NewBill() {
         customer_name: d.name.trim(),
         mobile: d.mobile,
         vehicle_no: d.vehicle,
-        make_model: d.makeModel,
+        make_model: joinMakeModel(canonicalMake(d.make), d.model),
         odometer: d.odometer,
         taxable_total: totals.taxableTotal,
         cgst_total: totals.cgstTotal,
@@ -189,9 +221,22 @@ export default function NewBill() {
             <datalist id="vehicle-choices">{vehicleChoices.map((v) => <option key={v.reg_no} value={prettyReg(v.reg_no)}>{v.make_model ?? ''}</option>)}</datalist>
           </label>
           <div className="row2">
-            <label>Make / Model<input placeholder="Maruti Swift" value={d.makeModel} onChange={(e) => set('makeModel', e.target.value)} /></label>
-            <label>Odometer (km)<input inputMode="numeric" value={d.odometer} onChange={(e) => set('odometer', e.target.value.replace(/\D/g, ''))} /></label>
+            <label>Model
+              <input list="model-list" placeholder="Type or pick, e.g. Swift" value={d.model} autoComplete="off"
+                onChange={(e) => onModel(e.target.value)} />
+              <datalist id="model-list">
+                {makeModels
+                  ? makeModels.map((m) => <option key={m} value={m} />)
+                  : allModels.map((o) => <option key={o.make + o.model} value={o.model}>{o.make}</option>)}
+              </datalist>
+            </label>
+            <label>Make
+              <input list="make-list" placeholder="Fills from model" value={d.make} autoComplete="off"
+                onChange={(e) => onMake(e.target.value)} onBlur={() => set('make', canonicalMake(d.make))} />
+              <datalist id="make-list">{catalog.makes.map((m) => <option key={m} value={m} />)}</datalist>
+            </label>
           </div>
+          <label>Odometer (km)<input inputMode="numeric" value={d.odometer} onChange={(e) => set('odometer', e.target.value.replace(/\D/g, ''))} /></label>
           {lastOdo != null && <div className="hint">Last visit: {lastOdo.toLocaleString('en-IN')} km</div>}
         </div>
       </section>

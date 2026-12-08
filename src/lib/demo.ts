@@ -65,6 +65,9 @@ export function demoApi(): Api {
     async saveSettings(s) { const db = load(); db.settings = s; save(db); },
     async listParts() { return load().parts; },
 
+    async listVehicleModels() {
+      return [...new Set(load().vehicles.map((v) => v.make_model).filter((x): x is string => !!x))];
+    },
     async findCustomer(mobile) {
       const db = load();
       const c = db.customers.find((x) => x.mobile === normMobile(mobile));
