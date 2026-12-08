@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { calcBill, calcLine, money, prettyReg, rupee, todayIST, type LineInput } from '../lib/calc';
 import { normMobile, type Part, type PayMode } from '../lib/types';
 
-export const DRAFT_KEY = 'bdwc-draft';
+export const DRAFT_KEY = 'shop-billing-draft';
 const GST_RATES = [0, 5, 12, 18, 28, 40];
 
 type Line = LineInput & { key: string };

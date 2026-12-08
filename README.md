@@ -1,8 +1,8 @@
-# Bajrang Dev Wheel Care — Billing
+# Shop Billing
 
-GST billing app for the shop. Works on Windows PCs and Android phones (installed like an app), with all bills stored in one online database.
+GST billing app for a mechanic / tyre shop. Works on Windows PCs and Android phones (installed like an app), with all bills stored in the shop's own online database. Any shop can set up its own copy with its own accounts. See *Setting it up for another shop* below.
 
-**Features:** GST tax invoices (prices with or without GST), automatic bill numbers `BDWC/26-27/0001` (restart every 1 April), A4 PDF named after the bill number, print / share on WhatsApp, customer and vehicle auto-fill, parts memory (HSN, GST %, last price), pending and partial payments, vehicle service history (odometer, make/model), locked bills (cancel only, never delete), Excel export.
+**Features:** GST tax invoices (prices with or without GST), automatic bill numbers like `INV/26-27/0001` (restart every 1 April), A4 PDF named after the bill number, print / share on WhatsApp, customer and vehicle auto-fill, parts memory (HSN, GST %, last price), pending and partial payments, vehicle service history (odometer, make/model), locked bills (cancel only, never delete), Excel export.
 
 Without the cloud keys the app runs in **demo mode**: everything works, but bills are saved only in that browser. Useful for trying it out.
 
@@ -35,9 +35,11 @@ Without the cloud keys the app runs in **demo mode**: everything works, but bill
    |---|---|
    | `VITE_SUPABASE_URL` | your Project URL |
    | `VITE_SUPABASE_ANON_KEY` | your anon / publishable key |
+   | `VITE_APP_NAME` | your shop name, e.g. `Bajrang Dev Wheel Care` (name of the installed app) |
+   | `VITE_APP_SHORT_NAME` | short name under the app icon, e.g. `BDWC Billing` (max ~12 letters) |
 4. Click **Deploy**. After about a minute you get a link like `https://mechanic-shop-billing-system.vercel.app`.
 5. Open it and sign in. The yellow "Demo mode" bar should **not** appear.
-6. Go to **Settings**, check the shop details, and upload your logo when you have it.
+6. The first time, a **"Set up your shop"** screen asks for the shop name, address, phone, GSTIN, state and bill prefix (e.g. `BDWC`). These print on every bill and can be changed later in **Settings**, where you can also upload your logo (until then the shop's initials are used).
 
 ### 3. Install on each device
 - **Windows PC:** open the link in **Chrome or Edge** → click the *Install* icon at the right of the address bar (a screen with a ↓ arrow) → *Install*. It gets a desktop/Start-menu icon and opens in its own window.
@@ -52,10 +54,18 @@ Updates are automatic: every change pushed to GitHub is live on all devices with
 1. **New Bill** → type the mobile number. Returning customers and their vehicle fill in automatically.
 2. Add parts. Names you've used before suggest themselves with their HSN, GST % and last price.
 3. Choose **Paid in full / Part paid / Pending** and Cash / UPI / Card.
-4. **Save & Issue Bill** → the PDF downloads as `BDWC-26-27-0001.pdf`.
+4. **Save & Issue Bill** → the PDF downloads named after the bill number, e.g. `BDWC-26-27-0001.pdf`.
 5. Mistake on an issued bill? Open it → **Cancel bill** (give a reason) → **Copy to new bill** → fix → issue again.
 6. Money owed: **Pending** shows who owes what. Tap *Receive* when they pay.
 7. **Weekly:** Settings → **Download Excel** and keep the file as your own backup. Give it to your CA for GST filing (the *Monthly GST* and *Line Items* sheets).
+
+## Setting it up for another shop
+Each shop gets its **own** accounts and its **own** database, so shops never see each other's bills.
+1. The other shop signs in to GitHub, opens this repository and clicks **Fork** to get their own copy.
+2. They follow *One-time setup* above with **their own** Supabase and Vercel accounts, importing **their** fork in Vercel and using their shop name for `VITE_APP_NAME` / `VITE_APP_SHORT_NAME`.
+3. On first sign-in they fill in their shop details. Nothing in the code needs changing.
+
+To hand this whole setup (with its bills) to someone else instead: transfer the GitHub repo (*Settings → Transfer ownership*), transfer the Supabase project to their organisation (or invite them to yours), and transfer the Vercel project or let them re-import it with the same settings.
 
 ## How the numbers are calculated
 - "Incl. GST" ticked: the price you type already includes GST. Taxable value = amount ÷ (1 + GST%).

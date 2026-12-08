@@ -175,5 +175,5 @@ export function prettyReg(reg: string): string {
   return m ? [m[1] + m[2], m[3], m[4]].filter(Boolean).join(' ') : reg;
 }
 
-/** BDWC/26-27/0001 → BDWC-26-27-0001.pdf */
+/** INV/26-27/0001 → INV-26-27-0001.pdf */
 export const pdfFileName = (billNo: string) => billNo.replace(/[\\/:*?"<>|]/g, '-') + '.pdf';

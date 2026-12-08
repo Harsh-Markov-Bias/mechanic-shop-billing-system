@@ -14,16 +14,16 @@ interface Db {
   bills: Omit<BillFull, 'paid' | 'due'>[];
 }
 
-const KEY = 'bdwc-demo-db';
+const KEY = 'shop-billing-demo-db';
 
 export const DEFAULT_SETTINGS: Settings = {
-  shop_name: 'BAJRANG DEV WHEEL CARE',
-  address: 'Plot No. C9, 100 Feet Road, Bank Colony, Jagatpura, Jaipur, Rajasthan',
-  phone: '8209003345',
-  gstin: '08AZHPG1180F1ZM',
-  state_name: 'Rajasthan',
-  state_code: '08',
-  invoice_prefix: 'BDWC',
+  shop_name: '',
+  address: '',
+  phone: '',
+  gstin: '',
+  state_name: '',
+  state_code: '',
+  invoice_prefix: 'INV',
   terms: 'Goods once sold will not be taken back.\nWarranty / services are provided only by the manufacturer of the goods.\nWarranty is as per company policy and will be provided by the company.',
   logo_data_url: null,
 };

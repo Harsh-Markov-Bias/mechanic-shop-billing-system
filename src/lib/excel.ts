@@ -17,7 +17,7 @@ function sheet(wb: ExcelJS.Workbook, name: string, cols: Col[], rows: Record<str
 
 export async function buildWorkbook(d: ExportData): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'BDWC Billing';
+  wb.creator = 'Shop Billing';
 
   sheet(wb, 'Bills', [
     { header: 'Bill No.', key: 'bill_no', width: 18 },

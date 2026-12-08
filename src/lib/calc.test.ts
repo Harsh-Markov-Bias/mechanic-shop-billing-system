@@ -97,3 +97,14 @@ describe('Formatting', () => {
   it('dates are DD-MM-YYYY', () => expect(ddmmyyyy('2026-12-08')).toBe('08-12-2026'));
   it('PDF names have no slashes', () => expect(pdfFileName('BDWC/26-27/0001')).toBe('BDWC-26-27-0001.pdf'));
 });
+
+import { initials } from './logo';
+describe('Logo initials', () => {
+  it.each([
+    ['BAJRANG DEV WHEEL CARE', 'BDWC'],
+    ['Sharma Auto', 'SA'],
+    ['Speedy', 'SPE'],
+    ['A B C D E F', 'ABCD'],
+    ['', 'SHOP'],
+  ])('%s → %s', (n, i) => expect(initials(n)).toBe(i));
+});

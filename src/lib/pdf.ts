@@ -3,7 +3,7 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import vfs from 'pdfmake/build/vfs_fonts';
 import { amountInWords, ddmmyyyy, money, pdfFileName, prettyReg } from './calc';
-import { PLACEHOLDER_LOGO_SVG } from './logo';
+import { placeholderLogoSvg } from './logo';
 import type { BillFull, Settings } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,7 +23,7 @@ const R = (t: string, extra: Node = {}) => ({ text: t, alignment: 'right', ...ex
 export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
   const logo: Node = s.logo_data_url
     ? { image: s.logo_data_url, fit: [60, 60] }
-    : { svg: PLACEHOLDER_LOGO_SVG, width: 60, height: 60 };
+    : { svg: placeholderLogoSvg(s.shop_name), width: 60, height: 60 };
 
   const head = ['S.N.', 'Description of Goods', 'HSN', 'Qty', 'Price', 'Disc.', 'Taxable', 'GST %', 'Amount (₹)']
     .map((t, i) => ({ text: t, bold: true, fillColor: '#eeeeee', alignment: i < 2 ? 'left' : i === 2 ? 'center' : 'right' }));

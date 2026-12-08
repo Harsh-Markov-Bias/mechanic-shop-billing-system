@@ -1,5 +1,5 @@
 -- =====================================================================
--- Bajrang Dev Wheel Care — billing database (Supabase / PostgreSQL)
+-- Shop billing database (Supabase / PostgreSQL)
 -- Run this once in Supabase: Dashboard → SQL Editor → New query → Run.
 -- Safe to re-run: it only creates things that don't exist yet.
 -- =====================================================================
@@ -7,13 +7,14 @@
 -- ---------- Shop settings (single row) ----------
 create table if not exists public.settings (
   id            int primary key default 1 check (id = 1),
-  shop_name     text not null default 'BAJRANG DEV WHEEL CARE',
-  address       text not null default 'Plot No. C9, 100 Feet Road, Bank Colony, Jagatpura, Jaipur, Rajasthan',
-  phone         text not null default '8209003345',
-  gstin         text not null default '08AZHPG1180F1ZM',
-  state_name    text not null default 'Rajasthan',
-  state_code    text not null default '08',
-  invoice_prefix text not null default 'BDWC',
+  -- blank until the shop owner fills them in on the first-run setup screen
+  shop_name     text not null default '',
+  address       text not null default '',
+  phone         text not null default '',
+  gstin         text not null default '',
+  state_name    text not null default '',
+  state_code    text not null default '',
+  invoice_prefix text not null default 'INV',
   terms         text not null default E'Goods once sold will not be taken back.\nWarranty / services are provided only by the manufacturer of the goods.\nWarranty is as per company policy and will be provided by the company.',
   logo_data_url text,               -- optional uploaded logo (PNG/JPEG as data URL)
   updated_at    timestamptz not null default now()
@@ -55,7 +56,7 @@ create table if not exists public.invoice_counters (
 -- ---------- Bills ----------
 create table if not exists public.bills (
   id            uuid primary key default gen_random_uuid(),
-  bill_no       text not null unique,       -- BDWC/26-27/0001
+  bill_no       text not null unique,       -- e.g. INV/26-27/0001
   fy            text not null,
   seq           int  not null,
   bill_date     date not null,
