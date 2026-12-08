@@ -4,6 +4,7 @@ import { useApp } from '../App';
 import { api } from '../lib/api';
 import { calcBill, calcLine, money, prettyReg, rupee, todayIST, type LineInput } from '../lib/calc';
 import { normMobile, type Part, type PayMode } from '../lib/types';
+import Combo, { type ComboOption } from '../components/Combo';
 import { buildCatalog, canonical, canonicalMake, joinMakeModel, splitMakeModel } from '../lib/vehicles';
 
 export const DRAFT_KEY = 'shop-billing-draft';
@@ -61,6 +62,14 @@ export default function NewBill() {
     [catalog],
   );
   const makeModels = catalog.modelsByMake.get(canonicalMake(d.make));
+  const makeOptions: ComboOption[] = useMemo(() => catalog.makes.map((m) => ({ value: m })), [catalog]);
+  // with a make chosen: only its models; otherwise every model, with its make in grey
+  const modelOptions: ComboOption[] = useMemo(
+    () => makeModels
+      ? makeModels.map((m) => ({ value: m }))
+      : allModels.map((o) => ({ value: o.model, hint: o.make, key: o.make + '|' + o.model })),
+    [makeModels, allModels],
+  );
 
   /** Model typed/picked: fill the make from it when the model is known. */
   function onModel(value: string) {
@@ -88,6 +97,10 @@ export default function NewBill() {
 
   const totals = useMemo(() => calcBill(d.lines), [d.lines]);
   const partsByName = useMemo(() => new Map(parts.map((p) => [p.name.toLowerCase(), p])), [parts]);
+  const partOptions: ComboOption[] = useMemo(() => parts.map((p) => ({
+    value: p.name,
+    hint: [p.hsn && `HSN ${p.hsn}`, p.last_price != null && `₹${money(Number(p.last_price))}`, `${p.gst_rate}%`].filter(Boolean).join(' · '),
+  })), [parts]);
 
   function onDescription(l: Line, value: string) {
     const p = partsByName.get(value.trim().toLowerCase());
@@ -221,19 +234,14 @@ export default function NewBill() {
             <datalist id="vehicle-choices">{vehicleChoices.map((v) => <option key={v.reg_no} value={prettyReg(v.reg_no)}>{v.make_model ?? ''}</option>)}</datalist>
           </label>
           <div className="row2">
-            <label>Model
-              <input list="model-list" placeholder="Type or pick, e.g. Swift" value={d.model} autoComplete="off"
-                onChange={(e) => onModel(e.target.value)} />
-              <datalist id="model-list">
-                {makeModels
-                  ? makeModels.map((m) => <option key={m} value={m} />)
-                  : allModels.map((o) => <option key={o.make + o.model} value={o.model}>{o.make}</option>)}
-              </datalist>
-            </label>
             <label>Make
-              <input list="make-list" placeholder="Fills from model" value={d.make} autoComplete="off"
-                onChange={(e) => onMake(e.target.value)} onBlur={() => set('make', canonicalMake(d.make))} />
-              <datalist id="make-list">{catalog.makes.map((m) => <option key={m} value={m} />)}</datalist>
+              <Combo value={d.make} placeholder="e.g. Maruti Suzuki" ariaLabel="Make" options={makeOptions}
+                onChange={onMake} onBlur={() => set('make', canonicalMake(d.make))} />
+            </label>
+            <label>Model
+              <Combo value={d.model} placeholder="e.g. Swift" ariaLabel="Model" options={modelOptions}
+                onChange={onModel}
+                onPick={(o) => o.hint && setD((x) => ({ ...x, make: o.hint!, model: o.value }))} />
             </label>
           </div>
           <label>Odometer (km)<input inputMode="numeric" value={d.odometer} onChange={(e) => set('odometer', e.target.value.replace(/\D/g, ''))} /></label>
@@ -246,7 +254,6 @@ export default function NewBill() {
           <h3>Parts</h3>
           <label className="inline">Bill date <input type="date" value={d.date} max={todayIST()} onChange={(e) => set('date', e.target.value)} /></label>
         </div>
-        <datalist id="parts-list">{parts.map((p) => <option key={p.name} value={p.name} />)}</datalist>
         <div className="lines">
           <div className="line line-head">
             <span>#</span><span>Part name</span><span>HSN</span><span>Qty</span><span>Price ₹</span>
@@ -257,8 +264,8 @@ export default function NewBill() {
             return (
               <div className="line" key={l.key}>
                 <span className="sn">{i + 1}</span>
-                <label data-l="Part name"><input list="parts-list" value={l.description} placeholder="e.g. CEAT 165/70R14 MILAZE X3"
-                  onChange={(e) => onDescription(l, e.target.value)} /></label>
+                <label data-l="Part name"><Combo value={l.description} placeholder="e.g. CEAT 165/70R14 MILAZE X3" ariaLabel="Part name"
+                  options={partOptions} onChange={(v) => onDescription(l, v)} /></label>
                 <label data-l="HSN"><input inputMode="numeric" value={l.hsn} onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/\s/g, '') })} /></label>
                 <label data-l="Qty"><input inputMode="decimal" type="number" min="0" step="any" value={l.qty || ''}
                   onChange={(e) => setLine(l.key, { qty: Number(e.target.value) })} /></label>
