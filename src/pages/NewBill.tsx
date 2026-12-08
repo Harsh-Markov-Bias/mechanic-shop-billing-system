@@ -17,7 +17,7 @@ interface Draft {
 }
 
 const newLine = (): Line => ({
-  key: crypto.randomUUID(), description: '', hsn: '', qty: 1, price: 0, priceInclGst: true, discount: 0, gstRate: 18,
+  key: crypto.randomUUID(), description: '', hsn: '', qty: 1, price: 0, priceInclGst: false, discount: 0, gstRate: 18,
 });
 
 const emptyDraft = (): Draft => ({
@@ -28,7 +28,9 @@ const emptyDraft = (): Draft => ({
 function loadDraft(): Draft {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-    if (d && Array.isArray(d.lines) && d.lines.length) return { ...emptyDraft(), ...d, date: d.date || todayIST() };
+    if (d && Array.isArray(d.lines) && d.lines.length) {
+      return { ...emptyDraft(), ...d, date: d.date || todayIST(), lines: d.lines.map((l: Line) => ({ ...l, priceInclGst: false, discount: 0 })) };
+    }
   } catch { /* ignore */ }
   return emptyDraft();
 }
@@ -61,7 +63,7 @@ export default function NewBill() {
     if (p) {
       setLine(l.key, {
         description: p.name, hsn: p.hsn ?? '', gstRate: Number(p.gst_rate),
-        price: l.price ? l.price : Number(p.last_price ?? 0), priceInclGst: p.price_incl_gst,
+        price: l.price ? l.price : Number(p.last_price ?? 0), priceInclGst: false,
       });
     } else setLine(l.key, { description: value });
   }
@@ -202,8 +204,8 @@ export default function NewBill() {
         <datalist id="parts-list">{parts.map((p) => <option key={p.name} value={p.name} />)}</datalist>
         <div className="lines">
           <div className="line line-head">
-            <span>#</span><span>Part name</span><span>HSN</span><span>Qty</span><span>Price</span><span>Incl. GST</span>
-            <span>Disc. ₹</span><span>GST %</span><span className="r">Amount</span><span />
+            <span>#</span><span>Part name</span><span>HSN</span><span>Qty</span><span>Price ₹</span>
+            <span className="r">Total</span><span>GST %</span><span className="r">Amount (with GST)</span><span />
           </div>
           {d.lines.map((l, i) => {
             const r = calcLine(l);
@@ -217,15 +219,12 @@ export default function NewBill() {
                   onChange={(e) => setLine(l.key, { qty: Number(e.target.value) })} /></label>
                 <label data-l="Price ₹"><input inputMode="decimal" type="number" min="0" step="any" value={l.price || ''}
                   onChange={(e) => setLine(l.key, { price: Number(e.target.value) })} /></label>
-                <label data-l="Incl. GST" className="chk"><input type="checkbox" checked={l.priceInclGst}
-                  onChange={(e) => setLine(l.key, { priceInclGst: e.target.checked })} /><em>{l.priceInclGst ? 'Yes' : 'No'}</em></label>
-                <label data-l="Disc. ₹"><input inputMode="decimal" type="number" min="0" step="any" value={l.discount || ''}
-                  onChange={(e) => setLine(l.key, { discount: Number(e.target.value) })} /></label>
+                <span className="r tot" data-l="Total">{l.description.trim() && r.taxable > 0 ? money(r.taxable) : '—'}</span>
                 <label data-l="GST %"><select value={l.gstRate} onChange={(e) => setLine(l.key, { gstRate: Number(e.target.value) })}>
                   {[...new Set([...GST_RATES, l.gstRate])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{g}%</option>)}
                 </select></label>
-                <span className="r amt" data-l="Amount">{l.description.trim() ? money(r.amount) : '—'}
-                  {l.description.trim() && r.taxable > 0 && <small>Taxable {money(r.taxable)}</small>}</span>
+                <span className="r amt" data-l="Amount (with GST)">{l.description.trim() ? money(r.amount) : '—'}
+                  {l.description.trim() && r.taxable > 0 && <small>GST {money(r.cgst + r.sgst)}</small>}</span>
                 <button className="icon" title="Remove" aria-label="Remove part" disabled={d.lines.length === 1}
                   onClick={() => set('lines', d.lines.filter((x) => x.key !== l.key))}>✕</button>
               </div>
@@ -248,7 +247,7 @@ export default function NewBill() {
           )}
         </div>
         <div className="card totals">
-          <div><span>Taxable amount</span><b>{money(totals.taxableTotal)}</b></div>
+          <div><span>Total before GST</span><b>{money(totals.taxableTotal)}</b></div>
           <div><span>CGST + SGST</span><b>{money(totals.totalTax)}</b></div>
           {totals.discountTotal > 0 && <div><span>Discount given</span><b>{money(totals.discountTotal)}</b></div>}
           <div><span>Rounded off</span><b>{totals.roundOff > 0 ? '+' : ''}{money(totals.roundOff)}</b></div>

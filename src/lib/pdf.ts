@@ -25,7 +25,7 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
     ? { image: s.logo_data_url, fit: [60, 60] }
     : { svg: placeholderLogoSvg(s.shop_name), width: 60, height: 60 };
 
-  const head = ['S.N.', 'Description of Goods', 'HSN', 'Qty', 'Price', 'Disc.', 'Taxable', 'GST %', 'Amount (₹)']
+  const head = ['S.N.', 'Description of Goods', 'HSN', 'Qty', 'Price', 'Total', 'GST %', 'GST Amt.', 'Amount (₹)']
     .map((t, i) => ({ text: t, bold: true, fillColor: '#eeeeee', alignment: i < 2 ? 'left' : i === 2 ? 'center' : 'right' }));
 
   const rows = b.items.map((it) => [
@@ -34,12 +34,13 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
     { text: it.hsn ?? '', alignment: 'center' },
     R(String(Number(it.qty.toFixed(2)))),
     { stack: [R(money(it.price)), it.price_incl_gst ? R('incl. GST', { fontSize: 6.5, color: '#666' }) : ''] },
-    R(it.discount ? money(it.discount) : '-'),
     R(money(it.taxable)),
     R(`${it.gst_rate}%`),
+    R(money(it.cgst + it.sgst)),
     R(money(it.amount)),
   ]);
-  const subtotal = b.items.reduce((x, i) => x + Math.round(i.amount * 100), 0) / 100;
+  const sum = (f: (i: (typeof b.items)[number]) => number) => b.items.reduce((x, i) => x + Math.round(f(i) * 100), 0) / 100;
+  const subtotal = sum((i) => i.amount);
 
   // tax summary grouped by rate
   const byRate = new Map<number, { t: number; c: number; s: number }>();
@@ -113,11 +114,12 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
     {
       table: {
         headerRows: 1,
-        widths: [22, '*', 38, 30, 52, 38, 56, 32, 60],
+        widths: [22, '*', 38, 30, 54, 58, 32, 50, 60],
         body: [
           head,
           ...rows,
-          [{ text: 'Total', bold: true, colSpan: 8, alignment: 'right' }, '', '', '', '', '', '', '', R(money(subtotal), { bold: true })],
+          [{ text: 'Total', bold: true, colSpan: 5, alignment: 'right' }, '', '', '', '',
+            R(money(sum((i) => i.taxable)), { bold: true }), '', R(money(sum((i) => i.cgst + i.sgst)), { bold: true }), R(money(subtotal), { bold: true })],
         ],
       },
       layout: thin,
@@ -151,7 +153,7 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
           table: {
             widths: ['*', 'auto'],
             body: [
-              ['Taxable Amount', R(money(b.taxable_total))],
+              ['Total before GST', R(money(b.taxable_total))],
               ['CGST', R(money(b.cgst_total))],
               ['SGST', R(money(b.sgst_total))],
               ...(b.discount_total ? [['Discount given', R(money(b.discount_total))]] : []),

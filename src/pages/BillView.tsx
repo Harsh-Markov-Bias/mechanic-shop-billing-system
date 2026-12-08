@@ -134,17 +134,17 @@ export default function BillView() {
         <h3>Parts</h3>
         <div className="scroll-x">
           <table className="tbl">
-            <thead><tr><th>#</th><th>Description</th><th>HSN</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Disc.</th><th className="r">Taxable</th><th className="r">GST</th><th className="r">Amount</th></tr></thead>
+            <thead><tr><th>#</th><th>Description</th><th>HSN</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Total</th><th className="r">GST %</th><th className="r">Amount</th></tr></thead>
             <tbody>{b.items.map((i) => (
               <tr key={i.sn}><td>{i.sn}</td><td>{i.description}</td><td>{i.hsn}</td><td className="r">{i.qty}</td>
                 <td className="r">{money(i.price)}{i.price_incl_gst && <small className="muted"> incl.</small>}</td>
-                <td className="r">{i.discount ? money(i.discount) : '—'}</td><td className="r">{money(i.taxable)}</td>
+                <td className="r">{money(i.taxable)}</td>
                 <td className="r">{i.gst_rate}%</td><td className="r">{money(i.amount)}</td></tr>
             ))}</tbody>
           </table>
         </div>
         <div className="totals narrow">
-          <div><span>Taxable</span><b>{money(b.taxable_total)}</b></div>
+          <div><span>Total before GST</span><b>{money(b.taxable_total)}</b></div>
           <div><span>CGST</span><b>{money(b.cgst_total)}</b></div>
           <div><span>SGST</span><b>{money(b.sgst_total)}</b></div>
           <div><span>Rounded off</span><b>{money(b.round_off)}</b></div>

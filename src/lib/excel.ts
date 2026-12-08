@@ -30,7 +30,6 @@ export async function buildWorkbook(d: ExportData): Promise<ExcelJS.Workbook> {
     { header: 'Taxable', key: 'taxable_total', width: 12, money: true },
     { header: 'CGST', key: 'cgst_total', width: 11, money: true },
     { header: 'SGST', key: 'sgst_total', width: 11, money: true },
-    { header: 'Discount', key: 'discount_total', width: 10, money: true },
     { header: 'Round Off', key: 'round_off', width: 10, money: true },
     { header: 'Grand Total', key: 'grand_total', width: 13, money: true },
     { header: 'Paid', key: 'paid', width: 12, money: true },
@@ -50,13 +49,11 @@ export async function buildWorkbook(d: ExportData): Promise<ExcelJS.Workbook> {
     { header: 'HSN', key: 'hsn', width: 9 },
     { header: 'Qty', key: 'qty', width: 7 },
     { header: 'Price', key: 'price', width: 11, money: true },
-    { header: 'Price incl. GST?', key: 'incl', width: 14 },
-    { header: 'Discount', key: 'discount', width: 10, money: true },
     { header: 'GST %', key: 'gst_rate', width: 7 },
-    { header: 'Taxable', key: 'taxable', width: 12, money: true },
+    { header: 'Total (before GST)', key: 'taxable', width: 16, money: true },
     { header: 'CGST', key: 'cgst', width: 11, money: true },
     { header: 'SGST', key: 'sgst', width: 11, money: true },
-    { header: 'Amount', key: 'amount', width: 12, money: true },
+    { header: 'Amount (with GST)', key: 'amount', width: 16, money: true },
     { header: 'Bill Status', key: 'status', width: 11 },
   ], d.items.map((i) => ({ ...i, date: ddmmyyyy(i.bill_date), incl: i.price_incl_gst ? 'Yes' : 'No', status: i.status === 'cancelled' ? 'Cancelled' : 'Issued' })));
 
