@@ -282,6 +282,16 @@ begin
 end $$;
 -- No delete policies anywhere: nothing can be deleted from the app.
 
+-- Table permissions for signed-in users (newer Supabase projects don't grant these automatically).
+-- Row-level security above still applies; there is deliberately no DELETE.
+grant usage on schema public to authenticated;
+grant select, insert, update on
+  public.settings, public.customers, public.vehicles, public.parts,
+  public.invoice_counters, public.bills, public.bill_items, public.payments
+  to authenticated;
+grant select on public.bill_balances to authenticated;
+revoke delete, truncate on all tables in schema public from authenticated;
+
 revoke all on all tables in schema public from anon;
 revoke execute on function public.issue_bill(jsonb) from public, anon;
 grant execute on function public.issue_bill(jsonb) to authenticated;
