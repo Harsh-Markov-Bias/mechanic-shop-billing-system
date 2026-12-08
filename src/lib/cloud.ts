@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
-  normMobile, normReg,
+  JobConflict, normMobile, normReg, type Job, type JobSummary,
   type Api, type Bill, type BillFilter, type BillFull, type BillItem, type ExportData, type Payment, type Settings,
 } from './types';
 
@@ -140,6 +140,29 @@ export function cloudApi(url: string, key: string): Api {
       const rows = check(await sb.from('bills').select('*').eq('vehicle_no', normReg(regNo)).order('bill_date', { ascending: false })) as Row[];
       return full(rows);
     },
+    async listJobs() {
+      const rows = check(await sb.from('jobs')
+        .select('id, vehicle_no, make_model, customer_name, mobile, item_count, total, version, created_at, updated_at')
+        .order('updated_at', { ascending: false })) as Row[];
+      return rows.map((r) => ({ ...r, total: Number(r.total) })) as JobSummary[];
+    },
+    async getJob(id) {
+      const rows = check(await sb.from('jobs').select('*').eq('id', id)) as Row[];
+      if (!rows.length) throw new Error('This job is no longer open — it may have been billed or discarded.');
+      return { ...rows[0], total: Number(rows[0].total) } as Job;
+    },
+    async createJob(f) {
+      return check(await sb.from('jobs').insert(f).select('id, version').single()) as { id: string; version: number };
+    },
+    async saveJob(id, f, version) {
+      const rows = check(await sb.from('jobs').update(f).eq('id', id).eq('version', version).select('version')) as Row[];
+      if (!rows.length) throw new JobConflict();
+      return rows[0].version as number;
+    },
+    async deleteJob(id) {
+      check(await sb.from('jobs').delete().eq('id', id));
+    },
+
     async exportData(from, to) {
       let q = sb.from('bills').select('*').order('bill_date').order('seq');
       if (from) q = q.gte('bill_date', from);

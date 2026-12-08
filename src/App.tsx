@@ -3,7 +3,8 @@ import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './lib/api';
 import type { Settings } from './lib/types';
 import Login from './pages/Login';
-import NewBill from './pages/NewBill';
+import NewBill, { JobEdit } from './pages/NewBill';
+import Jobs from './pages/Jobs';
 import Bills from './pages/Bills';
 import BillView from './pages/BillView';
 import Pending from './pages/Pending';
@@ -62,6 +63,7 @@ export default function App() {
           <div className="brand">{settings.shop_name}</div>
           <nav className="nav">
             <NavLink to="/new">＋ New Bill</NavLink>
+            <NavLink to="/jobs">Jobs</NavLink>
             <NavLink to="/bills">Bills</NavLink>
             <NavLink to="/pending">Pending</NavLink>
             <NavLink to="/vehicles">Vehicles</NavLink>
@@ -75,6 +77,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/new" replace />} />
             <Route path="/new" element={<NewBill />} />
+            <Route path="/jobs" element={<Jobs />} />
+            <Route path="/jobs/:id" element={<JobEdit />} />
             <Route path="/bills" element={<Bills />} />
             <Route path="/bills/:id" element={<BillView />} />
             <Route path="/pending" element={<Pending />} />

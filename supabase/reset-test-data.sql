@@ -1,5 +1,5 @@
 -- =====================================================================
--- WIPE ALL BILLS, PAYMENTS, CUSTOMERS, VEHICLES AND SAVED PARTS.
+-- WIPE ALL BILLS, OPEN JOBS, PAYMENTS, CUSTOMERS, VEHICLES AND SAVED PARTS.
 -- Use ONLY once, after testing and BEFORE the first real bill,
 -- so that real bills start again from 0001.
 -- Shop details (Settings) and your login are kept.
@@ -8,6 +8,7 @@
 -- =====================================================================
 begin;
 alter table public.bill_items disable trigger bill_items_guard;
+delete from public.jobs;
 delete from public.payments;
 delete from public.bill_items;
 delete from public.bills;

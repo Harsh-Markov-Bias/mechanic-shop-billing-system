@@ -170,3 +170,18 @@ button.small-btn { padding: 4px 10px; font-size: .85rem; }
   .combo-list li { flex-direction: column; gap: 0; padding: 7px 12px; }
   .combo-list li small { text-align: left; }
 }
+
+/* open jobs */
+.save-state { font-size: .85rem; color: var(--muted); }
+.save-state.saved { color: var(--green); }
+.save-state.offline { color: var(--red); }
+.btn-link { background: var(--primary); color: #fff; padding: 8px 14px; border-radius: 8px; font-weight: 600; }
+.only-sm { display: none; }
+@media (max-width: 820px) {
+  .hide-sm { display: none; }
+  .only-sm { display: flex; }
+  .actions.sticky { gap: 6px; }
+  .actions.sticky button { padding: 10px 10px; }
+  .sticky-total { font-size: 1.1rem; }
+  .nav a { padding: 13px 7px; font-size: .85rem; }
+}

@@ -55,9 +55,10 @@ Updates are automatic: every change pushed to GitHub is live on all devices with
 2. Add parts. Names you've used before suggest themselves with their HSN, GST % and last price.
 3. Choose **Paid in full / Part paid / Pending** and Cash / UPI / Card.
 4. **Save & Issue Bill** → the PDF downloads named after the bill number, e.g. `BDWC-26-27-0001.pdf`.
-5. Mistake on an issued bill? Open it → **Cancel bill** (give a reason) → **Copy to new bill** → fix → issue again.
-6. Money owed: **Pending** shows who owes what. Tap *Receive* when they pay.
-7. **Weekly:** Settings → **Download Excel** and keep the file as your own backup. Give it to your CA for GST filing (the *Monthly GST* and *Line Items* sheets).
+5. **Car staying in the shop?** Fill in what you have and tap **Save for later**. It appears under **Jobs** on every PC and phone, saves itself as you add parts, and has no bill number yet. Use **Estimate PDF** to show the customer the expected cost. When the car is ready, open the job → **Issue Bill**. Use **Discard** if the customer leaves without work.
+6. Mistake on an issued bill? Open it → **Cancel bill** (give a reason) → **Copy to new bill** → fix → issue again.
+7. Money owed: **Pending** shows who owes what. Tap *Receive* when they pay.
+8. **Weekly:** Settings → **Download Excel** and keep the file as your own backup. Give it to your CA for GST filing (the *Monthly GST* and *Line Items* sheets).
 
 ## Setting it up for another shop
 Each shop gets its **own** accounts and its **own** database, so shops never see each other's bills.

@@ -1,7 +1,7 @@
 // Demo mode: used when the app isn't connected to Supabase yet.
 // Data lives only in this browser (localStorage). Mirrors the rules in supabase/schema.sql.
 import {
-  normMobile, normReg,
+  JobConflict, normMobile, normReg, type Job,
   type Api, type Bill, type BillFull, type ExportData, type Part, type PayMode, type Settings,
 } from './types';
 
@@ -12,6 +12,7 @@ interface Db {
   parts: Part[];
   counters: Record<string, number>;
   bills: Omit<BillFull, 'paid' | 'due'>[];
+  jobs?: Job[];
 }
 
 const KEY = 'shop-billing-demo-db';
@@ -90,6 +91,11 @@ export function demoApi(): Api {
       if (mobile.length !== 10) throw new Error('Mobile number must have 10 digits');
       if (!p.customer_name.trim()) throw new Error('Customer name is required');
       if (!p.items.length) throw new Error('Add at least one part');
+      if (p.job_id) {
+        const before = (db.jobs ?? []).length;
+        db.jobs = (db.jobs ?? []).filter((j) => j.id !== p.job_id);
+        if (db.jobs.length === before) throw new Error('This job has already been billed or discarded on another device');
+      }
       const now = new Date().toISOString();
 
       let c = db.customers.find((x) => x.mobile === mobile);
@@ -167,6 +173,31 @@ export function demoApi(): Api {
       return load().bills.filter((b) => b.vehicle_no === normReg(regNo)).map(withBal)
         .sort((a, b) => b.bill_date.localeCompare(a.bill_date));
     },
+    async listJobs() {
+      return [...(load().jobs ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .map(({ data: _d, ...rest }) => rest);
+    },
+    async getJob(id) {
+      const j = (load().jobs ?? []).find((x) => x.id === id);
+      if (!j) throw new Error('This job is no longer open — it may have been billed or discarded.');
+      return j;
+    },
+    async createJob(f) {
+      const db = load(); const now = new Date().toISOString();
+      const j: Job = { ...f, id: uid(), version: 1, created_at: now, updated_at: now };
+      db.jobs = [...(db.jobs ?? []), j]; save(db);
+      return { id: j.id, version: 1 };
+    },
+    async saveJob(id, f, version) {
+      const db = load(); const j = (db.jobs ?? []).find((x) => x.id === id);
+      if (!j || j.version !== version) throw new JobConflict();
+      Object.assign(j, f, { version: version + 1, updated_at: new Date().toISOString() }); save(db);
+      return j.version;
+    },
+    async deleteJob(id) {
+      const db = load(); db.jobs = (db.jobs ?? []).filter((x) => x.id !== id); save(db);
+    },
+
     async exportData(from, to) {
       const db = load();
       const bills = db.bills.map(withBal).filter((b) => (!from || b.bill_date >= from) && (!to || b.bill_date <= to))

@@ -86,7 +86,38 @@ export interface BillFull extends Bill {
   payments: Payment[];
 }
 
+/** An unfinished bill saved online (no bill number yet). `data` is the bill form as typed. */
+export interface JobSummary {
+  id: string;
+  vehicle_no: string | null;
+  make_model: string | null;
+  customer_name: string | null;
+  mobile: string | null;
+  item_count: number;
+  total: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface Job extends JobSummary {
+  data: unknown;
+}
+export interface JobFields {
+  data: unknown;
+  vehicle_no: string | null;
+  make_model: string | null;
+  customer_name: string | null;
+  mobile: string | null;
+  item_count: number;
+  total: number;
+}
+/** Thrown when another device saved the job in between. */
+export class JobConflict extends Error {
+  constructor() { super('This job was changed on another device.'); }
+}
+
 export interface IssuePayload {
+  job_id?: string;
   bill_date: string;
   customer_name: string;
   mobile: string;
@@ -141,6 +172,13 @@ export interface Api {
   listPending(): Promise<Bill[]>;
   vehicleHistory(regNo: string): Promise<BillFull[]>;
   exportData(from?: string, to?: string): Promise<ExportData>;
+
+  listJobs(): Promise<JobSummary[]>;
+  getJob(id: string): Promise<Job>;
+  createJob(f: JobFields): Promise<{ id: string; version: number }>;
+  /** Saves only if nobody else saved since `version`; otherwise throws JobConflict. */
+  saveJob(id: string, f: JobFields, version: number): Promise<number>;
+  deleteJob(id: string): Promise<void>;
 }
 
 export const normMobile = (s: string) => s.replace(/\D/g, '').slice(-10);

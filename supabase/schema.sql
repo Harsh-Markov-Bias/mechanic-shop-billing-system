@@ -127,6 +127,36 @@ from public.bills b
 left join public.payments p on p.bill_id = b.id
 group by b.id;
 
+-- ---------- Open jobs: unfinished bills, no number yet ----------
+create table if not exists public.jobs (
+  id            uuid primary key default gen_random_uuid(),
+  data          jsonb not null,             -- the whole bill form as typed so far
+  vehicle_no    text,
+  make_model    text,
+  customer_name text,
+  mobile        text,
+  item_count    int not null default 0,
+  total         numeric(12,2) not null default 0,
+  version       int not null default 1,     -- bumps on every save; stops two devices overwriting each other
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  updated_by    uuid default auth.uid()
+);
+create index if not exists jobs_updated_idx on public.jobs (updated_at desc);
+
+create or replace function public.bump_job_version() returns trigger
+language plpgsql as $$
+begin
+  new.version := old.version + 1;
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  new.created_at := old.created_at;
+  return new;
+end $$;
+drop trigger if exists jobs_bump on public.jobs;
+create trigger jobs_bump before update on public.jobs
+  for each row execute function public.bump_job_version();
+
 -- =====================================================================
 -- Rules: issued bills are locked. Only cancelling is allowed, never delete.
 -- =====================================================================
@@ -190,6 +220,12 @@ declare
   pay        jsonb;
   i          int := 0;
 begin
+  -- billing an open job: close it in the same step, and refuse if another device already billed it
+  if nullif(p->>'job_id', '') is not null then
+    delete from public.jobs where id = (p->>'job_id')::uuid;
+    if not found then raise exception 'This job has already been billed or discarded on another device'; end if;
+  end if;
+
   if right(v_mobile, 10) <> v_mobile then v_mobile := right(v_mobile, 10); end if;
   if length(v_mobile) <> 10 then raise exception 'Mobile number must have 10 digits'; end if;
   if coalesce(trim(p->>'customer_name'),'') = '' then raise exception 'Customer name is required'; end if;
@@ -293,5 +329,18 @@ grant select on public.bill_balances to authenticated;
 revoke delete, truncate on all tables in schema public from authenticated;
 
 revoke all on all tables in schema public from anon;
+-- open jobs can be discarded, so they (and only they) allow delete
+alter table public.jobs enable row level security;
+drop policy if exists "signed in can read" on public.jobs;
+drop policy if exists "signed in can add" on public.jobs;
+drop policy if exists "signed in can update" on public.jobs;
+drop policy if exists "signed in can discard" on public.jobs;
+create policy "signed in can read" on public.jobs for select to authenticated using (true);
+create policy "signed in can add" on public.jobs for insert to authenticated with check (true);
+create policy "signed in can update" on public.jobs for update to authenticated using (true) with check (true);
+create policy "signed in can discard" on public.jobs for delete to authenticated using (true);
+grant select, insert, update, delete on public.jobs to authenticated;
+revoke all on public.jobs from anon;
+
 revoke execute on function public.issue_bill(jsonb) from public, anon;
 grant execute on function public.issue_bill(jsonb) to authenticated;

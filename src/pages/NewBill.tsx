@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { api } from '../lib/api';
 import { calcBill, calcLine, money, prettyReg, rupee, todayIST, type LineInput } from '../lib/calc';
-import { normMobile, type Part, type PayMode } from '../lib/types';
+import { JobConflict, normMobile, normReg, type BillFull, type JobFields, type Part, type PayMode } from '../lib/types';
 import Combo, { type ComboOption } from '../components/Combo';
 import { buildCatalog, canonical, canonicalMake, joinMakeModel, splitMakeModel } from '../lib/vehicles';
 
@@ -27,23 +27,79 @@ const emptyDraft = (): Draft => ({
   lines: [newLine()], payStatus: 'paid', mode: 'Cash', partAmount: '',
 });
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeDraft(raw: any): Draft {
+  const d = raw && typeof raw === 'object' ? { ...raw } : null;
+  if (!d || !Array.isArray(d.lines) || !d.lines.length) return emptyDraft();
+  // older drafts (and "Copy to new bill") store make and model together
+  if (typeof d.makeModel === 'string' && !d.make && !d.model) Object.assign(d, splitMakeModel(d.makeModel));
+  delete d.makeModel;
+  return { ...emptyDraft(), ...d, date: d.date || todayIST(), lines: d.lines.map((l: Line) => ({ ...l, priceInclGst: false, discount: 0 })) };
+}
+
 function loadDraft(): Draft {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-    if (d && Array.isArray(d.lines) && d.lines.length) {
-      // older drafts (and "Copy to new bill") store make and model together
-      if (typeof d.makeModel === 'string' && !d.make && !d.model) Object.assign(d, splitMakeModel(d.makeModel));
-      delete d.makeModel;
-      return { ...emptyDraft(), ...d, date: d.date || todayIST(), lines: d.lines.map((l: Line) => ({ ...l, priceInclGst: false, discount: 0 })) };
-    }
-  } catch { /* ignore */ }
-  return emptyDraft();
+  try { return normalizeDraft(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')); }
+  catch { return emptyDraft(); }
+}
+
+const isEmptyDraft = (d: Draft) =>
+  !d.mobile.trim() && !d.name.trim() && !d.vehicle.trim() && d.lines.every((l) => !l.description.trim());
+
+/** What gets stored for an open job: the whole form plus a few fields for the jobs list. */
+function jobFields(d: Draft): JobFields {
+  const t = calcBill(d.lines);
+  return {
+    data: d,
+    vehicle_no: normReg(d.vehicle) || null,
+    make_model: joinMakeModel(canonicalMake(d.make), d.model) || null,
+    customer_name: d.name.trim() || null,
+    mobile: normMobile(d.mobile) || null,
+    item_count: t.lines.length,
+    total: t.grandTotal,
+  };
+}
+
+type SaveState = 'saved' | 'saving' | 'unsaved' | 'offline' | 'conflict';
+
+/** Same form as an issued bill, made from what's typed so far — used for the Estimate PDF. */
+function estimateOf(d: Draft): BillFull {
+  const t = calcBill(d.lines);
+  return {
+    id: 'estimate', bill_no: 'ESTIMATE', fy: '', seq: 0, bill_date: d.date,
+    customer_name: d.name.trim() || '—', mobile: normMobile(d.mobile), vehicle_no: normReg(d.vehicle) || null,
+    make_model: joinMakeModel(canonicalMake(d.make), d.model) || null, odometer: d.odometer ? Number(d.odometer) : null,
+    taxable_total: t.taxableTotal, cgst_total: t.cgstTotal, sgst_total: t.sgstTotal, discount_total: t.discountTotal,
+    round_off: t.roundOff, grand_total: t.grandTotal, status: 'issued', cancel_reason: null, cancelled_at: null,
+    created_at: new Date().toISOString(), paid: 0, due: t.grandTotal, payments: [],
+    items: t.lines.map((l, i) => ({
+      sn: i + 1, description: l.description.trim(), hsn: l.hsn.trim() || null, qty: l.qty, price: l.price,
+      price_incl_gst: l.priceInclGst, discount: l.discount, gst_rate: l.gstRate, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst, amount: l.amount,
+    })),
+  };
 }
 
 export default function NewBill() {
+  return <BillForm key="new" />;
+}
+
+export function JobEdit() {
+  const { id = '' } = useParams();
+  return <BillForm key={id} jobId={id} />;
+}
+
+function BillForm({ jobId }: { jobId?: string }) {
   const { settings } = useApp();
   const nav = useNavigate();
-  const [d, setD] = useState<Draft>(loadDraft);
+  const [d, setD] = useState<Draft>(() => (jobId ? emptyDraft() : loadDraft()));
+  const [loaded, setLoaded] = useState(!jobId);
+  const [loadErr, setLoadErr] = useState('');
+  const [saveState, setSaveState] = useState<SaveState>('saved');
+  const version = useRef(0);
+  const dirty = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const justLoaded = useRef(false);
+  const latest = useRef(d);
+  latest.current = d;
   const [parts, setParts] = useState<Part[]>([]);
   const [hint, setHint] = useState('');
   const [lastOdo, setLastOdo] = useState<number | null>(null);
@@ -89,7 +145,82 @@ export default function NewBill() {
   }
   const fillMakeModel = (mm: string | null | undefined) =>
     setD((x) => (x.make || x.model ? x : { ...x, ...splitMakeModel(mm) }));
-  useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); }, [d]);
+  // ---------- open job: load, then autosave every change to the cloud ----------
+  const loadJob = useCallback(async () => {
+    if (!jobId) return;
+    try {
+      const j = await api.getJob(jobId);
+      version.current = j.version;
+      dirty.current = false;
+      justLoaded.current = true;
+      setD(normalizeDraft(j.data));
+      setSaveState('saved'); setLoaded(true); setLoadErr('');
+    } catch (e) { setLoadErr((e as Error).message); }
+  }, [jobId]);
+  useEffect(() => { loadJob(); }, [loadJob]);
+
+  const saveJobNow = useCallback(async () => {
+    if (!jobId || !dirty.current) return;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    dirty.current = false;
+    setSaveState('saving');
+    try {
+      version.current = await api.saveJob(jobId, jobFields(latest.current), version.current);
+      setSaveState(dirty.current ? 'unsaved' : 'saved');
+    } catch (e) {
+      if (e instanceof JobConflict) setSaveState('conflict');
+      else { dirty.current = true; setSaveState('offline'); }
+    }
+  }, [jobId]);
+
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    if (!jobId) { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); return; }
+    if (justLoaded.current) { justLoaded.current = false; return; }
+    if (!loaded || saveState === 'conflict') return;
+    dirty.current = true;
+    setSaveState('unsaved');
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(saveJobNow, 1200);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d]);
+  // save straight away when leaving the job or closing the app
+  useEffect(() => {
+    if (!jobId) return;
+    const flush = () => { if (dirty.current) saveJobNow(); };
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current) { flush(); e.preventDefault(); } };
+    window.addEventListener('beforeunload', warn);
+    document.addEventListener('visibilitychange', flush);
+    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('visibilitychange', flush); flush(); };
+  }, [jobId, saveJobNow]);
+
+  async function saveForLater() {
+    if (isEmptyDraft(d)) return setErr('Enter at least the vehicle number, customer or a part before saving the job.');
+    setBusy(true); setErr('');
+    try {
+      await api.createJob(jobFields(d));
+      localStorage.removeItem(DRAFT_KEY);
+      nav('/jobs?saved=1');
+    } catch (e) {
+      setErr((e as Error).message.includes('Failed to fetch') ? 'No internet connection — the job could not be saved. Your entries are still here.' : (e as Error).message);
+    } finally { setBusy(false); }
+  }
+
+  async function discardJob() {
+    if (!jobId || !confirm('Discard this job? Everything typed in it will be deleted. (No bill number is used.)')) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    dirty.current = false;
+    try { await api.deleteJob(jobId); nav('/jobs'); } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function estimatePdf() {
+    const est = estimateOf(d);
+    if (!est.items.length) return setErr('Add at least one part to make an estimate.');
+    setErr('');
+    const { downloadEstimate } = await import('../lib/pdf');
+    await downloadEstimate(est, settings);
+  }
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setLine = (key: string, patch: Partial<Line>) =>
@@ -170,7 +301,9 @@ export default function NewBill() {
     issuing.current = true; setBusy(true); setErr('');
     try {
       const payAmount = d.payStatus === 'paid' ? totals.grandTotal : d.payStatus === 'partial' ? Number(d.partAmount) : 0;
+      if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
       const res = await api.issueBill({
+        job_id: jobId,
         bill_date: d.date,
         customer_name: d.name.trim(),
         mobile: d.mobile,
@@ -190,7 +323,8 @@ export default function NewBill() {
         })),
         payment: payAmount > 0 ? { amount: payAmount, mode: d.mode } : null,
       });
-      localStorage.removeItem(DRAFT_KEY);
+      dirty.current = false;
+      if (!jobId) localStorage.removeItem(DRAFT_KEY);
       const bill = await api.getBill(res.id);
       try {
         const { downloadInvoice } = await import('../lib/pdf');
@@ -209,12 +343,33 @@ export default function NewBill() {
     if (confirm('Clear this bill and start again?')) { setD(emptyDraft()); setHint(''); setLastOdo(null); setVehicleChoices([]); setErr(''); }
   }
 
+  if (jobId && loadErr) {
+    return <div className="page"><p className="err">{loadErr}</p><Link to="/jobs">← Open Jobs</Link></div>;
+  }
+  if (!loaded) return <div className="page muted">Loading job…</div>;
+
+  const saveLabel: Record<SaveState, string> = {
+    saved: 'Saved ✓', saving: 'Saving…', unsaved: 'Saving…', offline: 'Not saved — no internet. Will retry.', conflict: '',
+  };
+
   return (
     <div className="page">
+      {jobId && <Link to="/jobs" className="back">← Open Jobs</Link>}
       <div className="page-head">
-        <h2>New Bill</h2>
-        <button className="ghost" onClick={clearAll}>Clear</button>
+        <h2>{jobId ? <>Job{d.vehicle.trim() ? ': ' + prettyReg(normReg(d.vehicle)) : ''} <span className="chip amber">Open</span></> : 'New Bill'}</h2>
+        {jobId
+          ? <span className={'save-state ' + saveState}>{saveLabel[saveState]}</span>
+          : <button className="ghost" onClick={clearAll}>Clear</button>}
       </div>
+      {jobId && saveState === 'conflict' && (
+        <div className="err">
+          Someone changed this job on another device, so your last change was not saved.{' '}
+          <button className="small-btn" onClick={loadJob}>Load the latest version</button>
+        </div>
+      )}
+      {jobId && saveState === 'offline' && (
+        <div className="err">No internet — changes are kept on this screen. <button className="small-btn" onClick={saveJobNow}>Try again</button></div>
+      )}
 
       <section className="card grid2">
         <div>
@@ -332,7 +487,14 @@ export default function NewBill() {
       {err && <p className="err">{err}</p>}
       <div className="actions sticky">
         <div className="sticky-total">{rupee(totals.grandTotal)}</div>
-        <button className="primary big" onClick={askConfirm} disabled={busy}>Save &amp; Issue Bill</button>
+        <button className="ghost hide-sm" onClick={estimatePdf} disabled={busy}>Estimate PDF</button>
+        {jobId
+          ? <button className="danger" onClick={discardJob} disabled={busy}>Discard</button>
+          : <button onClick={saveForLater} disabled={busy}>Save for later</button>}
+        <button className="primary big" onClick={askConfirm} disabled={busy || saveState === 'conflict'}>{jobId ? 'Issue Bill' : 'Save & Issue Bill'}</button>
+      </div>
+      <div className="actions wrap only-sm">
+        <button className="ghost" onClick={estimatePdf} disabled={busy}>Estimate PDF</button>
       </div>
 
       {confirming && (

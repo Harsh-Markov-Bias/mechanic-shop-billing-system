@@ -20,7 +20,7 @@ const thin = {
 
 const R = (t: string, extra: Node = {}) => ({ text: t, alignment: 'right', ...extra });
 
-export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
+export function buildInvoiceDoc(b: BillFull, s: Settings, estimate = false): Node {
   const logo: Node = s.logo_data_url
     ? { image: s.logo_data_url, fit: [60, 60] }
     : { svg: placeholderLogoSvg(s.shop_name), width: 60, height: 60 };
@@ -63,7 +63,7 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
     {
       columns: [
         { width: '*', text: [{ text: 'GSTIN: ', bold: true }, s.gstin] },
-        { width: 'auto', text: 'Original Copy', italics: true },
+        { width: 'auto', text: estimate ? '' : 'Original Copy', italics: true },
       ],
       margin: [0, 0, 0, 6],
     },
@@ -73,7 +73,7 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
         {
           width: '*',
           stack: [
-            { text: 'TAX INVOICE', bold: true, fontSize: 13, alignment: 'center' },
+            { text: estimate ? 'ESTIMATE' : 'TAX INVOICE', bold: true, fontSize: 13, alignment: 'center' },
             { text: s.shop_name, bold: true, fontSize: 17, alignment: 'center', margin: [0, 2, 0, 2] },
             { text: s.address, alignment: 'center' },
             { text: `Tel.: ${s.phone}`, alignment: 'center' },
@@ -99,7 +99,9 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
           },
           {
             stack: [
-              { text: [{ text: 'Invoice No.: ', bold: true }, { text: b.bill_no, bold: true }] },
+              estimate
+                ? { text: 'Estimate — not a tax invoice', bold: true }
+                : { text: [{ text: 'Invoice No.: ', bold: true }, { text: b.bill_no, bold: true }] },
               { text: [{ text: 'Dated: ', bold: true }, ddmmyyyy(b.bill_date)] },
               { text: [{ text: 'State: ', bold: true }, `${s.state_name} (${s.state_code})`] },
               { text: [{ text: 'Place of Supply: ', bold: true }, `${s.state_name} (${s.state_code})`] },
@@ -159,7 +161,7 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
               ...(b.discount_total ? [['Discount given', R(money(b.discount_total))]] : []),
               ['Rounded Off', R((b.round_off > 0 ? '+' : '') + money(b.round_off))],
               [{ text: 'Grand Total', bold: true, fontSize: 11 }, R('₹ ' + money(b.grand_total), { bold: true, fontSize: 11 })],
-              ['Payment', R(payLine)],
+              ...(estimate ? [] : [['Payment', R(payLine)]]),
               ...(paid > 0 && b.due > 0 ? [['Paid', R(money(paid))], [{ text: 'Balance Due', bold: true }, R(money(b.due), { bold: true })]] : []),
             ],
           },
@@ -189,7 +191,9 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
       },
       layout: thin,
     },
-    { text: 'This is a computer generated invoice.', fontSize: 7, color: '#777', alignment: 'center', margin: [0, 6, 0, 0] },
+    estimate
+      ? { text: 'This is an estimate only. The final bill may differ if parts or prices change.', fontSize: 8, color: '#555', alignment: 'center', margin: [0, 6, 0, 0] }
+      : { text: 'This is a computer generated invoice.', fontSize: 7, color: '#777', alignment: 'center', margin: [0, 6, 0, 0] },
   ];
 
   if (b.status === 'cancelled') {
@@ -211,6 +215,11 @@ export function buildInvoiceDoc(b: BillFull, s: Settings): Node {
 
 export async function downloadInvoice(b: BillFull, s: Settings) {
   await pdfMake.createPdf(buildInvoiceDoc(b, s)).download(pdfFileName(b.bill_no));
+}
+
+export async function downloadEstimate(b: BillFull, s: Settings) {
+  const who = (b.vehicle_no || b.customer_name || 'customer').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  await pdfMake.createPdf(buildInvoiceDoc(b, s, true)).download(`Estimate-${who}-${b.bill_date}.pdf`);
 }
 
 export async function printInvoice(b: BillFull, s: Settings) {
